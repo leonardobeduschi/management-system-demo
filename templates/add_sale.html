@@ -1,0 +1,594 @@
+{% extends "base.html" %}
+
+{% block title %}Nova Venda - Sistema de Gestão{% endblock %}
+{% block page_title %}Registrar Nova Venda{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-cart-plus"></i> Registro de Venda (Múltiplos Itens)</h5>
+            </div>
+            <div class="card-body">
+                {% if error %}
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="bi bi-exclamation-triangle"></i> {{ error }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {% endif %}
+
+                <form method="POST" id="saleForm">
+                    <!-- Step 1: Select Client -->
+                    <div class="step-section mb-4">
+                        <h6 class="text-primary"><i class="bi bi-person-check"></i> 1. Selecionar Cliente</h6>
+                        <div class="row">
+                            <div class="col-md-12 mb-3">
+                                <label class="form-label">Cliente *</label>
+                                <div class="btn-group w-100 mb-2" role="group">
+                                    <button type="button" class="btn btn-outline-primary active" id="clientSearchBtn" onclick="toggleClientMode('search')">
+                                        <i class="bi bi-search"></i> Buscar
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" id="clientDropdownBtn" onclick="toggleClientMode('dropdown')">
+                                        <i class="bi bi-list"></i> Lista Completa
+                                    </button>
+                                </div>
+                                
+                                <!-- Search Mode -->
+                                <div id="clientSearchMode">
+                                    <input type="text" 
+                                           class="form-control mb-2" 
+                                           id="clientSearch" 
+                                           placeholder="🔍 Digite para buscar cliente por nome, ID ou CPF/CNPJ..."
+                                           autocomplete="off">
+                                    <div id="clientSearchResults" class="list-group" style="max-height: 200px; overflow-y: auto;"></div>
+                                </div>
+                                
+                                <!-- Dropdown Mode -->
+                                <div id="clientDropdownMode" style="display: none;">
+                                    <select class="form-select" id="clientSelect">
+                                        <option value="">Selecione um cliente...</option>
+                                        {% for client in clients %}
+                                        <option value="{{ client.ID_CLIENTE }}" 
+                                                data-name="{{ client.CLIENTE }}">
+                                            {{ client.ID_CLIENTE }} - {{ client.CLIENTE }}
+                                            {% if client.CPF_CNPJ %}({{ client.CPF_CNPJ }}){% endif %}
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Add Products to Cart -->
+                    <div class="step-section mb-4">
+                        <h6 class="text-success"><i class="bi bi-box-seam"></i> 2. Adicionar Produtos ao Carrinho</h6>
+                        
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Produto</label>
+                                <div class="btn-group w-100 mb-2" role="group">
+                                    <button type="button" class="btn btn-sm btn-outline-success active" id="productSearchBtn" onclick="toggleProductMode('search')">
+                                        <i class="bi bi-search"></i> Buscar
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-success" id="productDropdownBtn" onclick="toggleProductMode('dropdown')">
+                                        <i class="bi bi-list"></i> Lista Completa
+                                    </button>
+                                </div>
+                                
+                                <!-- Search Mode -->
+                                <div id="productSearchMode">
+                                    <input type="text" 
+                                           class="form-control mb-2" 
+                                           id="productSearch" 
+                                           placeholder="🔍 Digite produto, código ou categoria..."
+                                           autocomplete="off">
+                                    <div id="productSearchResults" class="list-group" style="max-height: 200px; overflow-y: auto;"></div>
+                                </div>
+                                
+                                <!-- Dropdown Mode -->
+                                <div id="productDropdownMode" style="display: none;">
+                                    <select class="form-select" id="productSelect">
+                                        <option value="">Selecione um produto...</option>
+                                        {% for product in products %}
+                                        <option value="{{ product.CODIGO }}"
+                                                data-name="{{ product.PRODUTO }}"
+                                                data-category="{{ product.CATEGORIA }}"
+                                                data-price="{{ product.VALOR }}"
+                                                data-stock="{{ product.ESTOQUE }}"
+                                                {% if product.ESTOQUE == 0 %}disabled{% endif %}>
+                                            {{ product.CODIGO }} - {{ product.PRODUTO }} [{{ product.CATEGORIA }}]
+                                            (R$ {{ product.VALOR|currency }})
+                                            - Estoque: {{ product.ESTOQUE }}
+                                            {% if product.ESTOQUE == 0 %}[ESGOTADO]{% endif %}
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Quantidade</label>
+                                <input type="number" class="form-control" id="quantityInput" min="1" value="1">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">&nbsp;</label>
+                                <button type="button" class="btn btn-success w-100" onclick="addToCart()">
+                                    <i class="bi bi-plus-circle"></i> Adicionar
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Cart Items -->
+                        <div class="card bg-light" id="cartSection" style="display: none;">
+                            <div class="card-header">
+                                <h6 class="mb-0"><i class="bi bi-cart3"></i> Itens no Carrinho</h6>
+                            </div>
+                            <div class="card-body p-0">
+                                <table class="table table-sm mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Produto</th>
+                                            <th>Categoria</th>
+                                            <th>Qtd</th>
+                                            <th>Preço Unit.</th>
+                                            <th>Subtotal</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="cartItems"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 3: Payment Method and Date -->
+                    <div class="step-section mb-4">
+                        <h6 class="text-warning"><i class="bi bi-credit-card"></i> 3. Pagamento e Data</h6>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Meio de Pagamento *</label>
+                                <select class="form-select" id="paymentSelect" required>
+                                    <option value="">Selecione...</option>
+                                    <option value="dinheiro">💵 Dinheiro</option>
+                                    <option value="pix">📱 PIX</option>
+                                    <option value="cartão de crédito">💳 Cartão de Crédito</option>
+                                    <option value="cartão de débito">💳 Cartão de Débito</option>
+                                    <option value="boleto">📄 Boleto</option>
+                                    <option value="transferência">🏦 Transferência Bancária</option>
+                                    <option value="cheque">📝 Cheque</option>
+                                    <option value="crediário">📋 Crediário</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Data da Venda</label>
+                                <input type="date" 
+                                       class="form-control" 
+                                       id="saleDate" 
+                                       max="{{ now.strftime('%Y-%m-%d') if now else '' }}">
+                                <small class="text-muted">Deixe em branco para usar a data de hoje</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Hidden inputs -->
+                    <input type="hidden" name="cart_data" id="cartData">
+
+                    <div class="d-flex justify-content-between">
+                        <a href="{{ url_for('sales') }}" class="btn btn-secondary">
+                            <i class="bi bi-arrow-left"></i> Cancelar
+                        </a>
+                        <button type="submit" class="btn btn-success btn-lg" id="submitBtn" disabled>
+                            <i class="bi bi-check-circle"></i> Confirmar Venda
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Summary Card -->
+    <div class="col-md-4">
+        <div class="card sticky-top" style="top: 100px;">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-receipt"></i> Resumo da Venda</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong>Cliente:</strong>
+                    <div id="summaryClient" class="text-muted">Não selecionado</div>
+                </div>
+
+                <div class="mb-3">
+                    <strong>Itens no Carrinho:</strong>
+                    <div id="summaryItemCount" class="text-muted">0 itens</div>
+                </div>
+
+                <div class="mb-3">
+                    <strong>Meio de Pagamento:</strong>
+                    <div id="summaryPayment" class="text-muted">Não selecionado</div>
+                </div>
+
+                <div class="mb-3">
+                    <strong>Data da Venda:</strong>
+                    <div id="summaryDate" class="text-muted">Hoje</div>
+                </div>
+
+                <hr>
+
+                <div class="text-center">
+                    <h3 class="mb-0">Total</h3>
+                    <h1 class="text-success" id="summaryTotal">R$ 0.00</h1>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let cart = [];
+let clients = [];
+let products = [];
+let selectedClient = null;
+let selectedProduct = null;
+
+// ===== MODE TOGGLES =====
+function toggleClientMode(mode) {
+    const searchMode = document.getElementById('clientSearchMode');
+    const dropdownMode = document.getElementById('clientDropdownMode');
+    const searchBtn = document.getElementById('clientSearchBtn');
+    const dropdownBtn = document.getElementById('clientDropdownBtn');
+    
+    if (mode === 'search') {
+        searchMode.style.display = 'block';
+        dropdownMode.style.display = 'none';
+        searchBtn.classList.add('active');
+        dropdownBtn.classList.remove('active');
+        document.getElementById('clientSearch').focus();
+    } else {
+        searchMode.style.display = 'none';
+        dropdownMode.style.display = 'block';
+        searchBtn.classList.remove('active');
+        dropdownBtn.classList.add('active');
+    }
+}
+
+function toggleProductMode(mode) {
+    const searchMode = document.getElementById('productSearchMode');
+    const dropdownMode = document.getElementById('productDropdownMode');
+    const searchBtn = document.getElementById('productSearchBtn');
+    const dropdownBtn = document.getElementById('productDropdownBtn');
+    
+    if (mode === 'search') {
+        searchMode.style.display = 'block';
+        dropdownMode.style.display = 'none';
+        searchBtn.classList.add('active');
+        dropdownBtn.classList.remove('active');
+        document.getElementById('productSearch').focus();
+    } else {
+        searchMode.style.display = 'none';
+        dropdownMode.style.display = 'block';
+        searchBtn.classList.remove('active');
+        dropdownBtn.classList.add('active');
+    }
+}
+
+// ===== LOAD DATA =====
+async function loadData() {
+    try {
+        // Load clients
+        const clientsRes = await fetch('/api/clients');
+        const clientsData = await clientsRes.json();
+        if (clientsData.success) {
+            clients = clientsData.data;
+        }
+        
+        // Load products
+        const productsRes = await fetch('/api/products');
+        const productsData = await productsRes.json();
+        if (productsData.success) {
+            products = productsData.data;
+        }
+    } catch (error) {
+        console.error('Error loading data:', error);
+    }
+}
+
+// ===== CLIENT SEARCH =====
+document.getElementById('clientSearch').addEventListener('input', function() {
+    const query = this.value.toLowerCase().trim();
+    const results = document.getElementById('clientSearchResults');
+    
+    if (query.length < 2) {
+        results.innerHTML = '';
+        return;
+    }
+    
+    const filtered = clients.filter(c => {
+        const searchText = `${c.CLIENTE} ${c.ID_CLIENTE} ${c.CPF_CNPJ || ''}`.toLowerCase();
+        return searchText.includes(query);
+    }).slice(0, 10);
+    
+    if (filtered.length === 0) {
+        results.innerHTML = '<div class="list-group-item text-muted">Nenhum cliente encontrado</div>';
+        return;
+    }
+    
+    results.innerHTML = filtered.map(c => `
+        <button type="button" class="list-group-item list-group-item-action" onclick="selectClient('${c.ID_CLIENTE}')">
+            <strong>${c.CLIENTE}</strong> <small class="text-muted">(${c.ID_CLIENTE})</small>
+            ${c.CPF_CNPJ ? `<br><small>${c.CPF_CNPJ}</small>` : ''}
+        </button>
+    `).join('');
+});
+
+function selectClient(id) {
+    selectedClient = clients.find(c => c.ID_CLIENTE === id);
+    if (selectedClient) {
+        document.getElementById('clientSearch').value = selectedClient.CLIENTE;
+        document.getElementById('clientSearchResults').innerHTML = '';
+        document.getElementById('summaryClient').innerHTML = `<strong>${selectedClient.CLIENTE}</strong>`;
+        document.getElementById('summaryClient').classList.remove('text-muted');
+        updateSubmitButton();
+    }
+}
+
+// ===== CLIENT DROPDOWN (from original) =====
+document.getElementById('clientSelect').addEventListener('change', function() {
+    const selected = this.options[this.selectedIndex];
+    if (this.value) {
+        selectedClient = clients.find(c => c.ID_CLIENTE === this.value);
+        if (selectedClient) {
+            const name = selected.getAttribute('data-name');
+            document.getElementById('summaryClient').innerHTML = `<strong>${name}</strong>`;
+            document.getElementById('summaryClient').classList.remove('text-muted');
+            updateSubmitButton();
+        }
+    } else {
+        selectedClient = null;
+        document.getElementById('summaryClient').textContent = 'Não selecionado';
+        document.getElementById('summaryClient').classList.add('text-muted');
+        updateSubmitButton();
+    }
+});
+
+
+// ===== PRODUCT SEARCH =====
+document.getElementById('productSearch').addEventListener('input', function() {
+    const query = this.value.toLowerCase().trim();
+    const results = document.getElementById('productSearchResults');
+    
+    if (query.length < 2) {
+        results.innerHTML = '';
+        return;
+    }
+    
+    const filtered = products.filter(p => {
+        const searchText = `${p.PRODUTO} ${p.CODIGO} ${p.CATEGORIA}`.toLowerCase();
+        return searchText.includes(query) && p.ESTOQUE > 0;
+    }).slice(0, 10);
+    
+    if (filtered.length === 0) {
+        results.innerHTML = '<div class="list-group-item text-muted">Nenhum produto encontrado</div>';
+        return;
+    }
+    
+    results.innerHTML = filtered.map(p => `
+        <button type="button" 
+                class="list-group-item list-group-item-action" 
+                onclick='selectProduct(${JSON.stringify(p).replace(/'/g, "&apos;")})'>
+            <strong>${p.PRODUTO}</strong> <span class="badge bg-info">${p.CATEGORIA}</span>
+            <br>
+            <small class="text-muted">${p.CODIGO}</small> - 
+            <strong>R$ ${formatCurrencyBR(p.VALOR)}</strong> - 
+            <small>Estoque: ${p.ESTOQUE}</small>
+        </button>
+    `).join('');
+});
+
+function selectProduct(product) {
+    selectedProduct = product;
+    document.getElementById('productSearch').value = `${product.PRODUTO} - ${product.CATEGORIA}`;
+    document.getElementById('productSearchResults').innerHTML = '';
+    document.getElementById('quantityInput').focus();
+}
+
+// ===== PRODUCT DROPDOWN (from original) =====
+document.getElementById('productSelect').addEventListener('change', function() {
+    const selected = this.options[this.selectedIndex];
+    if (this.value) {
+        selectedProduct = {
+            CODIGO: this.value,
+            PRODUTO: selected.getAttribute('data-name'),
+            CATEGORIA: selected.getAttribute('data-category'),
+            VALOR: parseFloat(selected.getAttribute('data-price')),
+            ESTOQUE: parseInt(selected.getAttribute('data-stock'))
+        };
+        document.getElementById('quantityInput').focus();
+    } else {
+        selectedProduct = null;
+    }
+});
+
+
+// ===== CART MANAGEMENT =====
+function addToCart() {
+    if (!selectedProduct) {
+        alert('Selecione um produto!');
+        return;
+    }
+    
+    const quantity = parseInt(document.getElementById('quantityInput').value);
+    
+    if (quantity <= 0) {
+        alert('Quantidade deve ser maior que zero!');
+        return;
+    }
+    
+    if (quantity > selectedProduct.ESTOQUE) {
+        alert(`Estoque insuficiente! Disponível: ${selectedProduct.ESTOQUE} unidades`);
+        return;
+    }
+    
+    // Check if already in cart
+    const existing = cart.find(item => item.codigo === selectedProduct.CODIGO);
+    if (existing) {
+        const newQty = existing.quantity + quantity;
+        if (newQty > selectedProduct.ESTOQUE) {
+            alert(`Estoque insuficiente! Você já tem ${existing.quantity} no carrinho.`);
+            return;
+        }
+        existing.quantity = newQty;
+        existing.subtotal = existing.quantity * existing.price;
+    } else {
+        cart.push({
+            codigo: selectedProduct.CODIGO,
+            name: selectedProduct.PRODUTO,
+            category: selectedProduct.CATEGORIA,
+            price: parseFloat(selectedProduct.VALOR),
+            quantity: quantity,
+            stock: selectedProduct.ESTOQUE,
+            subtotal: parseFloat(selectedProduct.VALOR) * quantity
+        });
+    }
+    
+    // Reset
+    document.getElementById('productSearch').value = '';
+    document.getElementById('productSelect').value = '';
+    document.getElementById('quantityInput').value = 1;
+    selectedProduct = null;
+    
+    renderCart();
+    updateSummary();
+    updateSubmitButton();
+}
+
+function removeFromCart(index) {
+    cart.splice(index, 1);
+    renderCart();
+    updateSummary();
+    updateSubmitButton();
+}
+
+function renderCart() {
+    const cartSection = document.getElementById('cartSection');
+    const cartItems = document.getElementById('cartItems');
+    
+    if (cart.length === 0) {
+        cartSection.style.display = 'none';
+        return;
+    }
+    
+    cartSection.style.display = 'block';
+    
+    cartItems.innerHTML = cart.map((item, index) => `
+        <tr>
+            <td><strong>${item.name}</strong><br><small class="text-muted">${item.codigo}</small></td>
+            <td><span class="badge bg-info">${item.category}</span></td>
+            <td><strong>${item.quantity}</strong></td>
+            <td>R$ ${formatCurrencyBR(item.price)}</td>
+            <td><strong>R$ ${formatCurrencyBR(item.subtotal)}</strong></td>
+            <td>
+                <button type="button" class="btn btn-sm btn-danger" onclick="removeFromCart(${index})">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function updateSummary() {
+    const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+    const total = cart.reduce((sum, item) => sum + item.subtotal, 0);
+    
+    document.getElementById('summaryItemCount').innerHTML = `<strong>${itemCount} item(s)</strong>`;
+    document.getElementById('summaryTotal').textContent = `R$ ${formatCurrencyBR(total)}`;
+}
+
+// ===== PAYMENT & DATE =====
+document.getElementById('paymentSelect').addEventListener('change', function() {
+    if (this.value) {
+        document.getElementById('summaryPayment').innerHTML = `<strong>${this.options[this.selectedIndex].textContent}</strong>`;
+        document.getElementById('summaryPayment').classList.remove('text-muted');
+    } else {
+        document.getElementById('summaryPayment').textContent = 'Não selecionado';
+        document.getElementById('summaryPayment').classList.add('text-muted');
+    }
+    updateSubmitButton();
+});
+
+document.getElementById('saleDate').addEventListener('change', function() {
+    if (this.value) {
+        const date = new Date(this.value + 'T00:00:00');
+        document.getElementById('summaryDate').innerHTML = `<strong>${date.toLocaleDateString('pt-BR')}</strong>`;
+    } else {
+        document.getElementById('summaryDate').textContent = 'Hoje';
+    }
+});
+
+// ===== SUBMIT =====
+function updateSubmitButton() {
+    const hasClient = selectedClient !== null;
+    const hasPayment = document.getElementById('paymentSelect').value !== '';
+    const hasItems = cart.length > 0;
+    
+    document.getElementById('submitBtn').disabled = !(hasClient && hasPayment && hasItems);
+}
+
+document.getElementById('saleForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    if (!selectedClient) {
+        alert('Selecione um cliente!');
+        return;
+    }
+    
+    if (cart.length === 0) {
+        alert('Adicione pelo menos um produto!');
+        return;
+    }
+    
+    const payment = document.getElementById('paymentSelect').value;
+    const total = cart.reduce((sum, item) => sum + item.subtotal, 0);
+    
+    if (!confirm(`Confirmar venda de ${cart.length} produto(s) no valor total de R$ ${formatCurrencyBR(total)}?`)) {
+        return;
+    }
+    
+    // Get date in DD/MM/YYYY format
+    let saleDate = null;
+    const dateInput = document.getElementById('saleDate').value;
+    if (dateInput) {
+        const date = new Date(dateInput + 'T00:00:00');
+        saleDate = `${date.getDate().toString().padStart(2, '0')}/${(date.getMonth() + 1).toString().padStart(2, '0')}/${date.getFullYear()}`;
+    }
+    
+    const cartData = {
+        id_cliente: selectedClient.ID_CLIENTE,
+        meio: payment,
+        items: cart.map(item => ({
+            codigo: item.codigo,
+            quantidade: item.quantity,
+            preco_unit: item.price
+        })),
+        data: saleDate
+    };
+    
+    document.getElementById('cartData').value = JSON.stringify(cartData);
+    this.submit();
+});
+
+// ===== INIT =====
+document.addEventListener('DOMContentLoaded', () => {
+    loadData();
+    
+    // Set max date to today
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('saleDate').max = today;
+});
+</script>
+{% endblock %}
